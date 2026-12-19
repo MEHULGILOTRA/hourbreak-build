@@ -1,0 +1,35 @@
+name: Release HourBreak 1.2.0 Intel DMG
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore the packaged source
+        run: |
+          mkdir source
+          unzip -q ./*.zip -d source
+          test -f source/main.swift
+          test -f source/Info.plist
+      - name: Compile, test, sign and verify the disk image
+        run: |
+          python3 -c 'from pathlib import Path; p=Path("source/build-dmg.sh"); s=p.read_text(); p.write_text(s.replace("lipo -verify_arch x86_64 ", "lipo ").replace("lipo \"$APP/Contents/MacOS/HourBreak\"", "lipo \"$APP/Contents/MacOS/HourBreak\" -verify_arch x86_64"))'
+          bash source/build-dmg.sh
+      - name: Publish the disk image as a release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la source/out
+          DMG="$(ls source/out/*.dmg | head -1)"
+          TAG="v1.2.0"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$DMG" source/out/SHA256.txt \
+            --title "HourBreak 1.2.0 (Intel DMG)" \
+            --notes "Mount-verified DMG. Login item, stale-suspension fix, log and Copy diagnostics."
+          echo "asset: $DMG"
